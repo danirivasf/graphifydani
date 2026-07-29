@@ -41,13 +41,14 @@ def _query_subgraph_tokens(G: nx.Graph, question: str, depth: int = 3) -> int:
         frontier = next_frontier
 
     lines = []
-    for nid in visited:
+    for nid in sorted(visited, key=lambda n: G.degree(n), reverse=True):
         d = G.nodes[nid]
-        lines.append(f"NODE {d.get('label', nid)} src={d.get('source_file', '')} loc={d.get('source_location', '')}")
+        lines.append(f"NODE {d.get('label', nid)}")
     for u, v in edges_seen:
         if u in visited and v in visited:
             d = G.edges[u, v]
-            lines.append(f"EDGE {G.nodes[u].get('label', u)} --{d.get('relation', '')}--> {G.nodes[v].get('label', v)}")
+            rel = d.get('relation', '')
+            lines.append(f"EDGE {G.nodes[u].get('label', u)} --{rel}--> {G.nodes[v].get('label', v)}")
 
     return _estimate_tokens("\n".join(lines))
 
