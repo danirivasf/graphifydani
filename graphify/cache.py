@@ -62,6 +62,23 @@ def clear_cache(root: Path = Path(".")) -> None:
         f.unlink()
 
 
+def _validate_cache_schema(result: dict) -> bool:
+    """Validate cached result has required schema: {nodes: [...], edges: [...]}."""
+    if not isinstance(result, dict):
+        return False
+    nodes = result.get("nodes", [])
+    edges = result.get("edges", [])
+    if not isinstance(nodes, list) or not isinstance(edges, list):
+        return False
+    for n in nodes:
+        if not isinstance(n, dict) or "label" not in n:
+            return False
+    for e in edges:
+        if not isinstance(e, dict) or "source" not in e or "target" not in e:
+            return False
+    return True
+
+
 def check_semantic_cache(
     files: list[str],
     root: Path = Path("."),
@@ -70,6 +87,7 @@ def check_semantic_cache(
 
     Returns (cached_nodes, cached_edges, uncached_files).
     Uncached files need Claude extraction; cached files are merged directly.
+    Validates cached results match expected schema before using them.
     """
     cached_nodes: list[dict] = []
     cached_edges: list[dict] = []
@@ -77,7 +95,7 @@ def check_semantic_cache(
 
     for fpath in files:
         result = load_cached(Path(fpath), root)
-        if result is not None:
+        if result is not None and _validate_cache_schema(result):
             cached_nodes.extend(result.get("nodes", []))
             cached_edges.extend(result.get("edges", []))
         else:
