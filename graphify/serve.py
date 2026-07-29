@@ -2,6 +2,7 @@
 from __future__ import annotations
 import json
 import sys
+from functools import lru_cache
 from pathlib import Path
 import networkx as nx
 from networkx.readwrite import json_graph
@@ -80,12 +81,13 @@ def _subgraph_to_text(G: nx.Graph, nodes: set[str], edges: list[tuple], token_bu
     lines = []
     for nid in sorted(nodes, key=lambda n: G.degree(n), reverse=True):
         d = G.nodes[nid]
-        line = f"NODE {sanitize_label(d.get('label', nid))} [src={d.get('source_file', '')} loc={d.get('source_location', '')} community={d.get('community', '')}]"
+        line = f"NODE {sanitize_label(d.get('label', nid))}"
         lines.append(line)
     for u, v in edges:
         if u in nodes and v in nodes:
             d = G.edges[u, v]
-            line = f"EDGE {sanitize_label(G.nodes[u].get('label', u))} --{d.get('relation', '')} [{d.get('confidence', '')}]--> {sanitize_label(G.nodes[v].get('label', v))}"
+            rel = d.get('relation', '')
+            line = f"EDGE {sanitize_label(G.nodes[u].get('label', u))} --{rel}--> {sanitize_label(G.nodes[v].get('label', v))}"
             lines.append(line)
     output = "\n".join(lines)
     if len(output) > char_budget:
@@ -111,6 +113,15 @@ def serve(graph_path: str = "graphify-out/graph.json") -> None:
 
     G = _load_graph(graph_path)
     communities = _communities_from_graph(G)
+
+    # Build keyword index for O(1) node lookup
+    keyword_index: dict[str, list[str]] = {}
+    for nid, data in G.nodes(data=True):
+        label = data.get("label", "").lower()
+        source = data.get("source_file", "").lower()
+        for term in (label + " " + source).split():
+            if len(term) > 2:
+                keyword_index.setdefault(term, []).append(nid)
 
     server = Server("graphify")
 
@@ -187,19 +198,31 @@ def serve(graph_path: str = "graphify-out/graph.json") -> None:
             ),
         ]
 
-    def _tool_query_graph(arguments: dict) -> str:
-        question = arguments["question"]
-        mode = arguments.get("mode", "bfs")
-        depth = min(int(arguments.get("depth", 3)), 6)
-        budget = int(arguments.get("token_budget", 2000))
+    def _score_nodes_cached(terms: list[str]) -> list[tuple[float, str]]:
+        """Score nodes using keyword index instead of O(n) scan."""
+        scored_dict: dict[str, float] = {}
+        for term in terms:
+            for nid in keyword_index.get(term, []):
+                scored_dict[nid] = scored_dict.get(nid, 0) + 1
+        return sorted(((score, nid) for nid, score in scored_dict.items()), reverse=True)
+
+    @lru_cache(maxsize=128)
+    def _cached_query_graph(question: str, mode: str, depth: int, budget: int) -> str:
         terms = [t.lower() for t in question.split() if len(t) > 2]
-        scored = _score_nodes(G, terms)
+        scored = _score_nodes_cached(terms)
         start_nodes = [nid for _, nid in scored[:3]]
         if not start_nodes:
             return "No matching nodes found."
         nodes, edges = _dfs(G, start_nodes, depth) if mode == "dfs" else _bfs(G, start_nodes, depth)
         header = f"Traversal: {mode.upper()} depth={depth} | Start: {[G.nodes[n].get('label', n) for n in start_nodes]} | {len(nodes)} nodes found\n\n"
         return header + _subgraph_to_text(G, nodes, edges, budget)
+
+    def _tool_query_graph(arguments: dict) -> str:
+        question = arguments["question"]
+        mode = arguments.get("mode", "bfs")
+        depth = min(int(arguments.get("depth", 3)), 6)
+        budget = int(arguments.get("token_budget", 2000))
+        return _cached_query_graph(question, mode, depth, budget)
 
     def _tool_get_node(arguments: dict) -> str:
         label = arguments["label"].lower()

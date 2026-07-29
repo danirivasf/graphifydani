@@ -14,6 +14,11 @@ _SKILL_REGISTRATION = (
     "with `skill: \"graphify\"` before doing anything else.\n"
 )
 
+_GRAPHIFY_INSTRUCTION_TEMPLATE = """\
+Before answering architecture or codebase questions, read graphify-out/GRAPH_REPORT.md for god nodes and community structure.
+If graphify-out/wiki/index.md exists, navigate it instead of reading raw files.
+After modifying code files, run: python3 -c "from graphify.watch import _rebuild_code; from pathlib import Path; _rebuild_code(Path('.'))" to keep the graph current."""
+
 
 def _bundled_skill() -> Path:
     """Path to the skill.md bundled with this package."""
@@ -53,15 +58,13 @@ def install() -> None:
     print()
 
 
-_CLAUDE_MD_SECTION = """\
+_CLAUDE_MD_SECTION = f"""\
 ## graphify
 
 This project has a graphify knowledge graph at graphify-out/.
 
 Rules:
-- Before answering architecture or codebase questions, read graphify-out/GRAPH_REPORT.md for god nodes and community structure
-- If graphify-out/wiki/index.md exists, navigate it instead of reading raw files
-- After modifying code files in this session, run `python3 -c "from graphify.watch import _rebuild_code; from pathlib import Path; _rebuild_code(Path('.'))"` to keep the graph current
+- {_GRAPHIFY_INSTRUCTION_TEMPLATE}
 """
 
 _CLAUDE_MD_MARKER = "## graphify"
@@ -87,14 +90,12 @@ def claude_install(project_dir: Path | None = None) -> None:
     print("codebase questions and rebuild it after code changes.")
 
 
-_COPILOT_INSTRUCTIONS = """\
+_COPILOT_INSTRUCTIONS = f"""\
 ## graphify knowledge graph
 
 This project has a graphify knowledge graph at graphify-out/.
 
-- Before answering architecture or codebase questions, read graphify-out/GRAPH_REPORT.md for god nodes and community structure
-- If graphify-out/wiki/index.md exists, navigate it instead of reading raw files
-- After modifying code files, run: python3 -c "from graphify.watch import _rebuild_code; from pathlib import Path; _rebuild_code(Path('.'))"
+- {_GRAPHIFY_INSTRUCTION_TEMPLATE}
 """
 
 _COPILOT_MARKER = "## graphify knowledge graph"
